@@ -24,4 +24,10 @@ interface InvoiceDao {
 
     @Query("SELECT COALESCE(SUM(dueAmount), 0.0) FROM invoices WHERE businessId = :businessId")
     fun observeTotalReceivable(businessId: Long): Flow<Double>
+
+    @Query("SELECT COALESCE(SUM(grandTotal), 0.0) FROM invoices WHERE businessId = :businessId AND createdAtEpochMs BETWEEN :startEpochMs AND :endEpochMs")
+    fun observeSalesBetween(businessId: Long, startEpochMs: Long, endEpochMs: Long): Flow<Double>
+
+    @Query("SELECT COUNT(*) FROM invoices WHERE businessId = :businessId")
+    fun observeInvoiceCount(businessId: Long): Flow<Int>
 }

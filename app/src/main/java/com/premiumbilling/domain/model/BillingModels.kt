@@ -7,6 +7,16 @@ data class DashboardMetrics(
     val lowStockCount: Int
 )
 
+data class ReportMetrics(
+    val todaySales: Double,
+    val monthlySales: Double,
+    val totalSales: Double,
+    val totalExpenses: Double,
+    val totalProfit: Double,
+    val totalInvoices: Int,
+    val receivables: Double
+)
+
 data class InvoiceLineInput(
     val productId: Long,
     val quantity: Double,

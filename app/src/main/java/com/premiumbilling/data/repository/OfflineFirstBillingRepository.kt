@@ -14,7 +14,10 @@ import com.premiumbilling.data.local.entity.InvoiceItemEntity
 import com.premiumbilling.data.local.entity.ProductEntity
 import com.premiumbilling.domain.model.CreateInvoiceInput
 import com.premiumbilling.domain.model.DashboardMetrics
+import com.premiumbilling.domain.model.ReportMetrics
 import com.premiumbilling.domain.repository.BillingRepository
+import java.time.LocalDate
+import java.time.ZoneId
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import javax.inject.Inject
@@ -34,10 +37,12 @@ class OfflineFirstBillingRepository @Inject constructor(
 
     override fun observeCustomers(businessId: Long): Flow<List<CustomerEntity>> = customerDao.observeByBusiness(businessId)
     override suspend fun saveCustomer(entity: CustomerEntity): Long = customerDao.upsert(entity)
+    override suspend fun deleteCustomer(id: Long) = customerDao.delete(id)
 
     override fun observeProducts(businessId: Long): Flow<List<ProductEntity>> = productDao.observeByBusiness(businessId)
     override fun observeLowStockProducts(businessId: Long): Flow<List<ProductEntity>> = productDao.observeLowStockByBusiness(businessId)
     override suspend fun saveProduct(entity: ProductEntity): Long = productDao.upsert(entity)
+    override suspend fun deleteProduct(id: Long) = productDao.deleteById(id)
 
     override fun observeInvoices(businessId: Long): Flow<List<InvoiceEntity>> = invoiceDao.observeByBusiness(businessId)
 
@@ -66,7 +71,7 @@ class OfflineFirstBillingRepository @Inject constructor(
                 invoiceType = input.invoiceType,
                 paymentMode = input.paymentMode,
                 subTotal = subTotal,
-                discountAmount = 0.0,
+                discountAmount = input.lines.sumOf { it.quantity * it.unitPrice * (it.discountPercent / 100.0) },
                 cgstAmount = cgst,
                 sgstAmount = sgst,
                 igstAmount = igst,
@@ -92,6 +97,12 @@ class OfflineFirstBillingRepository @Inject constructor(
             )
         }
         invoiceDao.insertInvoiceItems(items)
+
+        input.lines.forEach { line ->
+            productDao.updateStock(line.productId, -line.quantity)
+        }
+        if (due > 0) customerDao.updateOutstanding(input.customerId, due)
+
         return invoiceId
     }
 
@@ -105,5 +116,33 @@ class OfflineFirstBillingRepository @Inject constructor(
         productDao.observeLowStockByBusiness(businessId)
     ) { sales, expenses, receivables, lowStock ->
         DashboardMetrics(sales, expenses, receivables, lowStock.size)
+    }
+
+    override fun observeReportMetrics(businessId: Long): Flow<ReportMetrics> {
+        val zone = ZoneId.systemDefault()
+        val now = LocalDate.now(zone)
+        val todayStart = now.atStartOfDay(zone).toInstant().toEpochMilli()
+        val todayEnd = now.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli() - 1
+        val monthStart = now.withDayOfMonth(1).atStartOfDay(zone).toInstant().toEpochMilli()
+        val monthEnd = now.plusMonths(1).withDayOfMonth(1).atStartOfDay(zone).toInstant().toEpochMilli() - 1
+
+        return combine(
+            invoiceDao.observeSalesBetween(businessId, todayStart, todayEnd),
+            invoiceDao.observeSalesBetween(businessId, monthStart, monthEnd),
+            invoiceDao.observeTotalSales(businessId),
+            expenseDao.observeTotalExpense(businessId),
+            invoiceDao.observeInvoiceCount(businessId),
+            invoiceDao.observeTotalReceivable(businessId)
+        ) { todaySales, monthlySales, totalSales, totalExpenses, totalInvoices, receivables ->
+            ReportMetrics(
+                todaySales = todaySales,
+                monthlySales = monthlySales,
+                totalSales = totalSales,
+                totalExpenses = totalExpenses,
+                totalProfit = totalSales - totalExpenses,
+                totalInvoices = totalInvoices,
+                receivables = receivables
+            )
+        }
     }
 }

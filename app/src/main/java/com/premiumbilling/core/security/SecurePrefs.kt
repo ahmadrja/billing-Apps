@@ -21,4 +21,10 @@ class SecurePrefs @Inject constructor(@ApplicationContext context: Context) {
     fun saveToken(token: String) {
         prefs.edit().putString("auth_token", token).apply()
     }
+
+    fun setAutoSyncEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("auto_sync_enabled", enabled).apply()
+    }
+
+    fun isAutoSyncEnabled(): Boolean = prefs.getBoolean("auto_sync_enabled", false)
 }

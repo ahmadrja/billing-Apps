@@ -12,6 +12,12 @@ interface CustomerDao {
     @Query("SELECT * FROM customers WHERE businessId = :businessId ORDER BY name")
     fun observeByBusiness(businessId: Long): Flow<List<CustomerEntity>>
 
+    @Query("SELECT * FROM customers WHERE id = :customerId LIMIT 1")
+    suspend fun getById(customerId: Long): CustomerEntity?
+
+    @Query("UPDATE customers SET outstandingBalance = outstandingBalance + :delta WHERE id = :customerId")
+    suspend fun updateOutstanding(customerId: Long, delta: Double)
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(entity: CustomerEntity): Long
 
